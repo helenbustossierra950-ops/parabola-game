@@ -1,0 +1,717 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Parabola Quest — Modo Infinito (v2)</title>
+<style>
+  :root{
+    --bgTop:#fbf0ff; --bgBottom:#f6f0fb;
+    --wall:#efe0f6; --wallEdge:#e0c8f0;
+    --pellet:#ffdff4; --power:#fff0d9;
+    --carrot:#ffb86b; --leaf:#c9f3df;
+    --bunnyA:#ffe6f6; --bunnyB:#efe6ff;
+    --accent:#9b7ee6;
+    --grass:#f7eefe; --flower1:#ffd6f0; --flower2:#e8d9ff; --flower3:#fff1c6;
+    --text:#362244;
+  }
+  html,body{height:100%;margin:0;font-family:Inter, system-ui, -apple-system,'Segoe UI',Roboto,Arial;background:linear-gradient(180deg,var(--bgTop),var(--bgBottom));display:flex;align-items:center;justify-content:center;color:var(--text)}
+  #card{width:980px;padding:12px;border-radius:12px;background:linear-gradient(180deg,rgba(255,255,255,0.96),rgba(255,255,255,0.93));box-shadow:0 18px 50px rgba(75,40,100,0.12)}
+  #top{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px}
+  h1{margin:0;font-size:18px;color:#5a3a84}
+  .small{font-size:13px;color:#5b3f70}
+  #body{display:flex;gap:12px}
+  canvas{width:960px;height:640px;background:transparent;border-radius:8px;display:block}
+  #sidebar{width:260px;background:rgba(255,255,255,0.96);padding:10px;border-radius:10px}
+  button{background:linear-gradient(180deg,#f6efff,#efe1ff);border:none;color:#2f1b49;padding:8px 10px;border-radius:9px;cursor:pointer;font-weight:700}
+  .choice{background:#fff;border-radius:10px;padding:8px;margin-top:8px;cursor:pointer;border:1px solid rgba(0,0,0,0.06)}
+  #dialog{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:999;visibility:hidden;opacity:0;transition:all .12s}
+  #dialogCard{width:720px;max-width:94%;background:#fff;border-radius:12px;padding:14px;box-shadow:0 12px 50px rgba(0,0,0,0.12)}
+  #florina{position:fixed;left:50%;top:56%;transform:translate(-50%,-50%);z-index:1000;visibility:hidden;opacity:0;transition:all .12s}
+  #florinaCard{width:640px;max-width:94%;background:linear-gradient(180deg,#fff,#fff);border-radius:12px;padding:14px;box-shadow:0 12px 50px rgba(0,0,0,0.12)}
+  .btnSmall{background:#fbf3ff;border-radius:8px;padding:6px 10px;border:none;cursor:pointer}
+  .toast{position:fixed;left:50%;transform:translateX(-50%);bottom:12%;background:#fff;color:var(--text);padding:10px 14px;border-radius:10px;font-weight:700;box-shadow:0 8px 24px rgba(0,0,0,0.08)}
+  .powerFlower{display:inline-block;padding:6px 8px;border-radius:8px;background:linear-gradient(180deg,#fff6d9,#fff0c0);color:#6b3d00;margin-right:6px;font-weight:800}
+  footer{font-size:12px;color:#6b2e72;text-align:center;margin-top:8px}
+  .question-badge{display:inline-block;background:linear-gradient(180deg,#fff,#faf0ff);padding:6px 8px;border-radius:8px;border:1px solid rgba(0,0,0,0.04);font-weight:700}
+</style>
+</head>
+<body>
+  <div id="card" role="application" aria-label="Parabola Quest">
+    <div id="top">
+      <h1>Parabola Quest — Jardín Lavanda (Modo Infinito)</h1>
+      <div class="small">Controles: Flechas / WASD • Explicaciones: Florina 🌸</div>
+    </div>
+
+    <div id="body">
+      <canvas id="canvas" width="960" height="640"></canvas>
+
+      <div id="sidebar" aria-hidden="false">
+        <div><strong>Nivel:</strong> <span id="levelLbl">1</span> <span class="question-badge" id="themeBadge">Discriminante</span></div>
+        <div style="margin-top:8px"><strong>Puntos:</strong> <span id="points">0</span></div>
+        <div style="margin-top:8px"><strong>Vidas:</strong> <span id="lives">3</span></div>
+        <div style="margin-top:10px"><strong>Power-Flowers:</strong> <span id="pfCount">0</span> <span class="powerFlower">🌼</span></div>
+        <div style="margin-top:10px" class="small">Responde las <strong>3 preguntas</strong> del nivel para avanzar. Cada nivel tiene un tema central y sube la dificultad.</div>
+        <div style="margin-top:12px;display:flex;gap:8px"><button id="btnRestart">Reiniciar</button><button id="btnShowQuestions">Ver preguntas</button></div>
+        <div style="margin-top:12px" class="small">Florina explica dulcemente por versos; para la explicación detallada usa 1 Power-Flower.</div>
+      </div>
+    </div>
+
+    <div id="dialog"><div id="dialogCard"></div></div>
+    <div id="florina"><div id="florinaCard"></div></div>
+    <footer>Guarda como <strong>ParabolaQuest_final_v2.html</strong> y ábrelo con doble clic.</footer>
+  </div>
+
+<script>
+/* Parabola Quest — Final v2
+   - Modo infinito con temas por nivel
+   - 3 preguntas por nivel (aleatorias según tema)
+   - Avanza cuando todas respondidas correctamente (cada pregunta solo una vez)
+   - Mayor dificultad con más conejos/velocidad
+   - Power-Flowers límite 5
+   - Florina explica por versos, dulce; detallada consume 1 Power-Flower
+*/
+
+// ===== Canvas/grid =====
+const canvas = document.getElementById('canvas'), ctx = canvas.getContext('2d');
+const W = canvas.width, H = canvas.height;
+const TILE = 40; // 24 cols x 16 rows
+const COLS = Math.floor(W / TILE), ROWS = Math.floor(H / TILE);
+
+// ===== UI refs =====
+const levelLbl = document.getElementById('levelLbl');
+const themeBadge = document.getElementById('themeBadge');
+const pointsSpan = document.getElementById('points');
+const livesSpan = document.getElementById('lives');
+const pfSpan = document.getElementById('pfCount');
+const dialog = document.getElementById('dialog'), dialogCard = document.getElementById('dialogCard');
+const florina = document.getElementById('florina'), florinaCard = document.getElementById('florinaCard');
+const btnRestart = document.getElementById('btnRestart'), btnShowQuestions = document.getElementById('btnShowQuestions');
+
+// ===== Game state =====
+let level = 1, points = 0, lives = 3, powerFlowers = 0;
+const MAX_POWER = 5;
+let paused = false, powerTimer = 0;
+let map = [];
+let bunnies = [];
+const baseBunnyCount = 3;
+const MAX_LEVEL = 9999; // infinite
+let currentQuestions = []; // array of question objects for this level
+let answeredCorrect = []; // booleans
+const QUESTIONS_PER_LEVEL = 3;
+
+// Themes list by level index (1-based)
+const THEMES = ['Discriminante','Raíces','Vértice','Forma canónica','Repaso'];
+
+// ===== Utilities =====
+function updateUI(){ levelLbl.textContent = level; pointsSpan.textContent = points; livesSpan.textContent = lives; pfSpan.textContent = powerFlowers; themeBadge.textContent = getThemeName(level); }
+function showToast(text){ const el = document.createElement('div'); el.className = 'toast'; el.textContent = text; document.body.appendChild(el); setTimeout(()=>{ el.style.transition='all .35s'; el.style.opacity='0'; el.style.transform='translateX(-50%) translateY(18px)'; setTimeout(()=>el.remove(),380); },2200); }
+
+// ===== Map generation =====
+function genMap(seed){
+  const m = [];
+  for(let r=0;r<ROWS;r++){
+    m[r]=[];
+    for(let c=0;c<COLS;c++){
+      if(r===0||c===0||r===ROWS-1||c===COLS-1) m[r][c]=1; // wall
+      else m[r][c]=2; // pellet (small flower)
+    }
+  }
+  // create maze-like obstacles
+  for(let r=2;r<ROWS-2;r+=2){
+    for(let c=2;c<COLS-2;c+=2){
+      if(((r+c+seed) % 4 === 0) || Math.random() < 0.18 + seed*0.02){
+        m[r][c]=1;
+        if(Math.random()<0.45 && r+1<ROWS-1) m[r+1][c]=1;
+      }
+    }
+  }
+  // decorative flowers
+  for(let i=0;i<8 + (seed%4); i++){
+    const rr = 2 + Math.floor(Math.random()*(ROWS-4));
+    const cc = 2 + Math.floor(Math.random()*(COLS-4));
+    if(m[rr][cc]===2) m[rr][cc]=4;
+  }
+  // power flowers at corners-ish
+  m[2][2]=3; m[2][COLS-3]=3; m[ROWS-3][2]=3; m[ROWS-3][COLS-3]=3;
+  return m;
+}
+
+// map helpers
+function cellAt(r,c){ if(r<0||c<0||r>=ROWS||c>=COLS) return 1; return map[r][c]; }
+function setCell(r,c,v){ if(r<0||c<0||r>=ROWS||c>=COLS) return; map[r][c] = v; }
+function canMoveRC(r,c){ return cellAt(r,c) !== 1; }
+
+// ===== Entities =====
+const player = { x:0, y:0, dir:null, nextDir:null, speed:5.6, bounce:0, moving:false };
+function spawnBunnies(count, speedInc){
+  bunnies = [];
+  const corners = [[2,2],[2,COLS-3],[ROWS-3,2],[ROWS-3,COLS-3]];
+  for(let i=0;i<count;i++){
+    const pos = corners[i % corners.length];
+    bunnies.push({ x: pos[1]*TILE, y: pos[0]*TILE, dir:null, nextDir:null, speed: 1.8 + (i*0.12) + speedInc, color: i%2, chaseTimer:0 });
+  }
+}
+
+// ===== Questions generator (thematic, increasing difficulty) =====
+// Helpers to create random coefficients with controlled difficulty
+function rndInt(min,max){ return Math.floor(Math.random()*(max-min+1))+min; }
+
+function getThemeName(lvl){
+  const idx = Math.min(THEMES.length-1, lvl-1);
+  return THEMES[idx];
+}
+
+// Create a question object:
+// { q: string, hint: string, options: [..], a: index, explain: short, detailed: [verses...] }
+function generateQuestionForTheme(theme, difficulty){
+  // difficulty increases with level; use 'difficulty' to scale coeffs
+  const a = rndInt(-3,3) || 1; // avoid 0
+  const b = rndInt(-5 - difficulty, 5 + difficulty);
+  const c = rndInt(-6 - difficulty, 6 + difficulty);
+
+  if(theme === 'Discriminante'){
+    const D = b*b - 4*a*c;
+    // ask whether >0, =0, <0
+    const qText = `Calcula el discriminante Δ de y = ${fmtPoly(a,b,c)} (¿>0, =0 o <0?)`;
+    const options = ['Δ > 0 (dos raíces reales)','Δ = 0 (una raíz doble)','Δ < 0 (sin raíces reales)','No aplica'];
+    const aIndex = D > 0 ? 0 : (Math.abs(D) < 1e-9 ? 1 : 2);
+    const explain = `Δ = ${b}² - 4·${a}·${c} = ${D}.`;
+    const detailed = [
+      `Paso 1: Identifica a=${a}, b=${b}, c=${c}.`,
+      `Paso 2: Calcula Δ = b² - 4ac = ${b}² - 4·${a}·${c} = ${D}.`,
+      `Paso 3: Si Δ > 0 → 2 raíces reales; si Δ = 0 → 1 raíz doble; si Δ < 0 → no hay raíces reales.`
+    ];
+    return { q:qText, hint:'Usa Δ = b² - 4ac', options, a:aIndex, explain, detailed };
+  }
+
+  if(theme === 'Raíces'){
+    // prefer cases with integer roots to offer good MC options
+    // create quadratic with integer roots occasionally
+    const r1 = rndInt(-4 - difficulty,4 + difficulty);
+    const r2 = rndInt(-4 - difficulty,4 + difficulty);
+    const aa = (Math.random()<0.6)? 1 : (Math.random()<0.5?-1:2);
+    const A = aa;
+    const B = -A*(r1 + r2);
+    const C = A*(r1 * r2);
+    const qText = `¿Cuáles son las raíces de y = ${fmtPoly(A,B,C)} ?`;
+    const options = [`${r1} y ${r2}`, `${r1} y ${-r2}`, `${r2} y ${r2}`, `No tiene raíces reales`];
+    const aIndex = 0;
+    const explain = `Factorizando: y = ${A}(x - ${r1})(x - ${r2}) → raíces x=${r1}, x=${r2}.`;
+    const detailed = [
+      `Paso 1: Si la ecuación factoriza en (x - r1)(x - r2), las raíces son r1 y r2.`,
+      `Paso 2: En este ejemplo se construyó con raíces ${r1} y ${r2}.`,
+      `Conclusión: raíces = ${r1} y ${r2}.`
+    ];
+    return { q:qText, hint:'Intenta factorizar o buscar raíces enteras', options, a:aIndex, explain, detailed };
+  }
+
+  if(theme === 'Vértice'){
+    // compute vertex x = -b/(2a), y = ...
+    const A = a;
+    const B = b;
+    const C = c;
+    const xv = -B/(2*A);
+    const yv = A*xv*xv + B*xv + C;
+    const xvR = roundNum(xv,2), yvR = roundNum(yv,2);
+    const qText = `¿Cuál es el vértice (x, y) de y = ${fmtPoly(A,B,C)} ?`;
+    const options = [`(${xvR}, ${yvR})`,`(${roundNum(xv+1,2)}, ${roundNum(yv+1,2)})`,`(0, ${C})`,`(${roundNum(xv-1,2)}, ${roundNum(yv-1,2)})`];
+    const aIndex = 0;
+    const explain = `Vértice en x = -b/(2a) = ${-B}/(2·${A}) = ${xvR}. Sustituye para y = ${yvR}.`;
+    const detailed = [
+      `Paso 1: Calcula x_v = -b / (2a) = ${-B} / (2·${A}) = ${xvR}.`,
+      `Paso 2: Sustituye x_v en la función para y_v = a x_v² + b x_v + c = ${yvR}.`,
+      `Conclusión: vértice = (${xvR}, ${yvR}).`
+    ];
+    return { q:qText, hint:'Usa x_v = -b/(2a)', options, a:aIndex, explain, detailed };
+  }
+
+  // Default / Forma canónica / repaso
+  // Ask whether parabola opens up/down or ask to convert? Keep simple:
+  const A = a;
+  const qText = `¿La parábola y = ${fmtPoly(A,b,c)} abre hacia...?`;
+  const options = ['Arriba','Abajo','No aplica','Indet.'];
+  const aIndex = A > 0 ? 0 : 1;
+  const explain = `a = ${A} → ${A>0?'abre hacia arriba':'abre hacia abajo'}.`;
+  const detailed = [
+    `Paso 1: Observa el coeficiente a = ${A}.`,
+    `Paso 2: Si a > 0 → abre hacia arriba; si a < 0 → abre hacia abajo.`,
+    `Conclusión: ${A>0 ? 'abre hacia arriba' : 'abre hacia abajo'}.`
+  ];
+  return { q:qText, hint:'Observa el signo de a', options, a:aIndex, explain, detailed };
+}
+
+// small helpers
+function roundNum(n, d){ const p = Math.pow(10,d||2); return Math.round(n*p)/p; }
+function fmtPoly(a,b,c){
+  // produce readable ax^2 + bx + c
+  let s='';
+  if(a===1) s+='x^2'; else if(a===-1) s+='-x^2'; else s+=a+'x^2';
+  if(b>0) s += ' + ' + b + 'x';
+  else if(b<0) s += ' - ' + Math.abs(b) + 'x';
+  if(c>0) s += ' + ' + c;
+  else if(c<0) s += ' - ' + Math.abs(c);
+  return s;
+}
+
+// ===== Questions state per level =====
+function prepareQuestionsForLevel(lvl){
+  const theme = getThemeName(lvl);
+  const questions = [];
+  const difficulty = Math.floor((lvl-1)/2); // increases slowly
+  let attempts = 0;
+  while(questions.length < QUESTIONS_PER_LEVEL && attempts < 100){
+    const q = generateQuestionForTheme(theme, difficulty);
+    // basic uniqueness: avoid questions with same q text
+    if(!questions.some(x=>x.q === q.q)) questions.push(q);
+    attempts++;
+  }
+  return questions;
+}
+
+// ===== Level progression =====
+function startLevel(lvl){
+  level = lvl;
+  map = genMap(lvl);
+  // place player in center-ish
+  player.x = Math.floor(COLS/2)*TILE;
+  player.y = Math.floor(ROWS/2)*TILE;
+  player.dir = null; player.nextDir = null; player.bounce = 0; player.moving = false;
+  // spawn bunnies: base + increase
+  const bunnyCount = Math.min(6, baseBunnyCount + Math.floor((lvl-1)/2));
+  const speedInc = Math.max(0, (lvl-1)*0.06);
+  spawnBunnies(bunnyCount, speedInc);
+  // prepare questions
+  currentQuestions = prepareQuestionsForLevel(lvl);
+  answeredCorrect = new Array(currentQuestions.length).fill(false);
+  updateUI();
+  showToast(`Nivel ${lvl}: Tema — ${getThemeName(lvl)} (responde ${QUESTIONS_PER_LEVEL})`);
+}
+startLevel(1);
+
+// ===== Input handling (grid turns) =====
+const keys = {};
+window.addEventListener('keydown', e=>{
+  const k = e.key;
+  if(['ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(k)) e.preventDefault();
+  if(k==='ArrowUp' || k==='w' || k==='W'){ player.nextDir = 'up'; tryImmediateTurn(player); }
+  if(k==='ArrowDown' || k==='s' || k==='S'){ player.nextDir = 'down'; tryImmediateTurn(player); }
+  if(k==='ArrowLeft' || k==='a' || k==='A'){ player.nextDir = 'left'; tryImmediateTurn(player); }
+  if(k==='ArrowRight' || k==='d' || k==='D'){ player.nextDir = 'right'; tryImmediateTurn(player); }
+  keys[k.toLowerCase()] = true;
+});
+window.addEventListener('keyup', e=>{ keys[e.key.toLowerCase()] = false; });
+
+function tryImmediateTurn(ent){
+  const cx = ent.x + TILE/2, cy = ent.y + TILE/2;
+  const cr = Math.floor(cy/TILE), cc = Math.floor(cx/TILE);
+  if(!ent.nextDir) return;
+  let nr = cr, nc = cc;
+  if(ent.nextDir === 'up') nr = cr -1;
+  if(ent.nextDir === 'down') nr = cr +1;
+  if(ent.nextDir === 'left') nc = cc -1;
+  if(ent.nextDir === 'right') nc = cc +1;
+  if(canMoveRC(nr,nc)){ ent.dir = ent.nextDir; ent.nextDir = null; ent.moving = true; }
+}
+
+function tryTurn(ent){
+  const cx = ent.x + TILE/2, cy = ent.y + TILE/2;
+  const cr = Math.floor(cy/TILE), cc = Math.floor(cx/TILE);
+  const centerX = cc*TILE + TILE/2, centerY = cr*TILE + TILE/2;
+  if(Math.abs(centerX - cx) < 2 && Math.abs(centerY - cy) < 2){
+    ent.x = centerX - TILE/2; ent.y = centerY - TILE/2;
+    if(ent.nextDir){
+      let nr = cr, nc = cc;
+      if(ent.nextDir === 'up') nr = cr -1;
+      if(ent.nextDir === 'down') nr = cr +1;
+      if(ent.nextDir === 'left') nc = cc -1;
+      if(ent.nextDir === 'right') nc = cc +1;
+      if(canMoveRC(nr,nc)){ ent.dir = ent.nextDir; ent.nextDir = null; ent.moving = true; } else ent.nextDir = null;
+    }
+  }
+}
+
+function moveEntity(ent, dt){
+  tryTurn(ent);
+  const cx = ent.x + TILE/2, cy = ent.y + TILE/2;
+  const cr = Math.floor(cy/TILE), cc = Math.floor(cx/TILE);
+  let vx=0, vy=0;
+  if(ent.dir==='up') vy=-1;
+  if(ent.dir==='down') vy=1;
+  if(ent.dir==='left') vx=-1;
+  if(ent.dir==='right') vx=1;
+  if(vx!==0||vy!==0){
+    const aheadR = cr + vy, aheadC = cc + vx;
+    if(!canMoveRC(aheadR,aheadC)){ ent.dir = null; ent.moving = false; return; }
+  }
+  ent.x += vx * ent.speed * (dt*60);
+  ent.y += vy * ent.speed * (dt*60);
+  ent.x = Math.max(0, Math.min(ent.x, (COLS-1)*TILE));
+  ent.y = Math.max(0, Math.min(ent.y, (ROWS-1)*TILE));
+}
+
+// ===== Bunny AI (random + conditional chase but not through walls) =====
+function moveBunnies(dt){
+  for(const b of bunnies){
+    tryTurn(b);
+    const cx = b.x + TILE/2, cy = b.y + TILE/2;
+    const br = Math.floor(cy/TILE), bc = Math.floor(cx/TILE);
+    const pr = Math.floor((player.y + TILE/2)/TILE), pc = Math.floor((player.x + TILE/2)/TILE);
+    let chase = false;
+    if(pr === br || pc === bc){
+      if(pr === br){
+        const minC = Math.min(pc,bc), maxC = Math.max(pc,bc);
+        let blocked = false; for(let cc=minC+1; cc<maxC; cc++) if(cellAt(br,cc)===1) blocked = true;
+        if(!blocked) chase = true;
+      } else {
+        const minR = Math.min(pr,br), maxR = Math.max(pr,br);
+        let blocked = false; for(let rr=minR+1; rr<maxR; rr++) if(cellAt(rr,bc)===1) blocked = true;
+        if(!blocked) chase = true;
+      }
+    }
+    if(chase && Math.random() < 0.45){
+      b.chaseTimer = 36;
+      const choices = [];
+      if(canMoveRC(br-1,bc)) choices.push({d:'up',dist:Math.hypot(pr-(br-1),pc-bc)});
+      if(canMoveRC(br+1,bc)) choices.push({d:'down',dist:Math.hypot(pr-(br+1),pc-bc)});
+      if(canMoveRC(br,bc-1)) choices.push({d:'left',dist:Math.hypot(pr-br,pc-(bc-1))});
+      if(canMoveRC(br,bc+1)) choices.push({d:'right',dist:Math.hypot(pr-br,pc-(bc+1))});
+      if(choices.length){ choices.sort((a,b)=>a.dist-b.dist); b.dir = choices[0].d; }
+    } else if(b.chaseTimer>0) b.chaseTimer--;
+    else {
+      if(Math.random() < 0.14 || !b.dir){
+        const dirs=['up','down','left','right']; let tries=0;
+        while(tries<6){
+          const d = dirs[Math.floor(Math.random()*dirs.length)];
+          const vr=(d==='up')?-1:(d==='down')?1:0;
+          const vc=(d==='left')?-1:(d==='right')?1:0;
+          if(canMoveRC(br+vr, bc+vc)){ b.dir = d; break; }
+          tries++;
+        }
+      }
+    }
+    const vx = b.dir==='left'?-1:b.dir==='right'?1:0;
+    const vy = b.dir==='up'?-1:b.dir==='down'?1:0;
+    if(vx!==0||vy!==0){
+      const aheadR = Math.floor((b.y+TILE/2)/TILE) + vy;
+      const aheadC = Math.floor((b.x+TILE/2)/TILE) + vx;
+      if(canMoveRC(aheadR,aheadC)){ b.x += vx * b.speed * (dt*60); b.y += vy * b.speed * (dt*60); } else b.dir = null;
+    }
+    b.x = Math.max(0, Math.min(b.x, (COLS-1)*TILE));
+    b.y = Math.max(0, Math.min(b.y, (ROWS-1)*TILE));
+  }
+}
+
+// ===== Pickup & collisions =====
+function collectPellets(){
+  const pr = Math.floor((player.y + TILE/2)/TILE), pc = Math.floor((player.x + TILE/2)/TILE);
+  const cell = cellAt(pr,pc);
+  if(cell === 2){ setCell(pr,pc,0); points += 10; showToast('+10'); updateUI(); }
+  if(cell === 3){ setCell(pr,pc,0); points += 60; powerTimer = 8; powerFlowers = Math.min(MAX_POWER, powerFlowers + 1); showToast('✨ Power-Flower'); updateUI(); }
+}
+function checkBunnyCollisions(){
+  for(let i=0;i<bunnies.length;i++){
+    const b = bunnies[i];
+    const d = Math.hypot(b.x - player.x, b.y - player.y);
+    if(d < TILE*0.75){
+      if(powerTimer > 0) askQuestion(true, i);
+      else askQuestion(false, i);
+    }
+  }
+}
+
+// ===== Dialogs & Florina (verses with next button) =====
+function askQuestion(isEasy, bunnyIndex){
+  paused = true;
+  // pick an unanswered question (prefer unanswered)
+  let idx = answeredCorrect.findIndex(v=>!v);
+  if(idx === -1) idx = Math.floor(Math.random()*currentQuestions.length);
+  const q = currentQuestions[idx];
+  // if already answered, still present but mark; we prefer unanswered
+  let html = `<div style="display:flex;gap:12px;align-items:center">
+    <div style="width:64px;height:64px;border-radius:12px;background:linear-gradient(180deg,#fff,#fff0);display:flex;align-items:center;justify-content:center;font-weight:800;color:#6b3a84">🌸</div>
+    <div><div style="font-weight:800">${isEasy ? 'Pregunta fácil' : 'Pregunta difícil'}</div>
+    <div class="small" style="color:#6b2e72;margin-top:6px">Pista: ${q.hint}</div></div></div>
+    <div style="margin-top:12px;font-weight:700;color:var(--text)">${q.q}</div>`;
+  q.options.forEach((opt, i) => html += `<div class="choice" data-i="${i}">${opt}</div>`);
+  dialogCard.innerHTML = html;
+  dialog.style.visibility = 'visible'; dialog.style.opacity = '1';
+  dialogCard.querySelectorAll('.choice').forEach(ch => ch.addEventListener('click', ()=>{
+    const sel = parseInt(ch.dataset.i,10);
+    const ok = sel === q.a;
+    dialog.style.visibility = 'hidden'; dialog.style.opacity = '0';
+    if(ok){
+      // mark answered
+      answeredCorrect[idx] = true;
+      // reward (capped)
+      powerFlowers = Math.min(MAX_POWER, powerFlowers + 1);
+      points += isEasy ? 120 : 240;
+      showToast('✅ Correcto — +Power-Flower');
+      updateUI();
+      // temporarily remove bunny if easy (simulate "eat" behavior)
+      if(isEasy){
+        bunnies[bunnyIndex].x = -9999; bunnies[bunnyIndex].y = -9999;
+        setTimeout(()=>{ const rr = 2 + Math.floor(Math.random()*3), cc = 2 + Math.floor(Math.random()*3); if(cellAt(rr,cc)!==1){ bunnies[bunnyIndex].x = cc*TILE; bunnies[bunnyIndex].y = rr*TILE; } }, 3000);
+      }
+      // check if all answered -> advance level
+      if(answeredCorrect.every(Boolean)){
+        // unlock next level after small delay and show Florina sweet message
+        setTimeout(()=> {
+          florinaCard.innerHTML = `<div style="display:flex;gap:12px">
+            <div style="width:64px;height:64px;border-radius:12px;background:linear-gradient(180deg,#fff,#fff0);display:flex;align-items:center;justify-content:center;color:#6b3a84;font-size:28px">🌼</div>
+            <div><div style="font-weight:800">¡Qué bien! 🌷</div><div class="small" style="margin-top:6px">Has respondido las preguntas del nivel. ¿Listo para el siguiente jardín?</div></div></div>
+            <div style="margin-top:12px;text-align:right"><button id="okNext" class="btnSmall">Siguiente nivel</button></div>`;
+          florina.style.visibility='visible'; florina.style.opacity='1';
+          document.getElementById('okNext').onclick = ()=> {
+            florina.style.visibility='hidden'; florina.style.opacity='0';
+            advanceLevel();
+          };
+        }, 280);
+      } else {
+        // offer Florina explanation option
+        setTimeout(()=> showFlorinaOption(q, ok), 180);
+      }
+    } else {
+      lives -= 1;
+      showToast(`❌ Incorrecto — la respuesta es: "${q.options[q.a]}"`);
+      updateUI();
+      setTimeout(()=> showFlorinaOption(q, false), 180);
+      if(lives <= 0) { gameOver(); return; }
+    }
+    paused = false;
+  }));
+}
+
+// Florina small options (brief or detailed verses)
+function showFlorinaOption(q, wasCorrect){
+  florinaCard.innerHTML = `<div style="display:flex;gap:12px">
+    <div style="width:64px;height:64px;border-radius:12px;display:flex;align-items:center;justify-content:center;color:#6b3a84;font-size:28px">🌼</div>
+    <div><div style="font-weight:800">Hola, soy Florina 🌸 — ¿quieres una explicación?</div>
+    <div class="small" style="margin-top:6px;color:#6b2e72">Pista: ${q.hint}</div></div></div>
+    <div style="margin-top:12px;display:flex;gap:8px">
+      <button id="briefExp" class="btnSmall">Explicación breve</button>
+      <button id="detExp" class="btnSmall">Detalle (usa 1 Power-Flower)</button>
+      <button id="closeFl" class="btnSmall">Cerrar</button>
+    </div>`;
+  florina.style.visibility='visible'; florina.style.opacity='1';
+  document.getElementById('briefExp').onclick = ()=> { showVerses([q.explain], false); };
+  document.getElementById('detExp').onclick = ()=> {
+    if(powerFlowers > 0){
+      powerFlowers = Math.max(0, powerFlowers - 1);
+      updateUI();
+      showVerses(q.detailed, true);
+    } else showToast('No tienes Power-Flowers. Reúne o responde correctamente.');
+  };
+  document.getElementById('closeFl').onclick = ()=> { florina.style.visibility='hidden'; florina.style.opacity='0'; };
+}
+
+// Show verses (array), user advances with button
+function showVerses(verses, detailed){
+  let idx = 0;
+  function render(){
+    const header = detailed ? 'Explicación detallada' : 'Explicación breve';
+    const remaining = verses.length - idx - 1;
+    florinaCard.innerHTML = `<div style="display:flex;gap:12px">
+      <div style="width:64px;height:64px;border-radius:12px;display:flex;align-items:center;justify-content:center;color:#6b3a84;font-size:28px">🌼</div>
+      <div><div style="font-weight:800">${header}</div>
+      <div class="small" style="margin-top:6px">${detailed ? 'Avanza con "🌸 Siguiente verso"' : ''}</div></div></div>
+      <div style="margin-top:12px;white-space:pre-line;color:var(--text)">${verses[idx]}</div>
+      <div style="text-align:right;margin-top:12px;display:flex;gap:8px;justify-content:flex-end">
+        <button id="prevV" class="btnSmall" ${idx===0 ? 'disabled' : ''}>Anterior</button>
+        ${remaining>0 ? `<button id="nextV" class="btnSmall">🌸 Siguiente verso</button>` : `<button id="closeV" class="btnSmall">Cerrar</button>`}
+      </div>`;
+    florina.style.visibility='visible'; florina.style.opacity='1';
+    const prev = document.getElementById('prevV'); if(prev) prev.onclick = ()=>{ if(idx>0){ idx--; render(); } };
+    const next = document.getElementById('nextV'); if(next) next.onclick = ()=>{ idx++; render(); };
+    const close = document.getElementById('closeV'); if(close) close.onclick = ()=>{ florina.style.visibility='hidden'; florina.style.opacity='0'; };
+  }
+  render();
+}
+
+// ===== Draw functions =====
+function roundRect(ctx,x,y,w,h,r){ ctx.beginPath(); ctx.moveTo(x+r,y); ctx.arcTo(x+w,y,x+w,y+h,r); ctx.arcTo(x+w,y+h,x,y+h,r); ctx.arcTo(x,y+h,x,y,r); ctx.arcTo(x,y,x+w,y,r); ctx.closePath(); }
+function drawCarrot(x,y,bounce){
+  const cx = x + TILE/2, cy = y + TILE/2 - bounce;
+  ctx.save(); ctx.translate(cx,cy);
+  ctx.fillStyle = getComputedStyle(document.documentElement).getPropertyValue('--carrot') || '#ffb86b';
+  ctx.beginPath(); ctx.ellipse(0,0,TILE*0.22,TILE*0.42,0,0,Math.PI*2); ctx.fill();
+  ctx.fillStyle = shade('#ffb86b', -12); ctx.beginPath(); ctx.ellipse(0,TILE*0.28,TILE*0.12,TILE*0.08,0,0,Math.PI*2); ctx.fill();
+  ctx.fillStyle = getComputedStyle(document.documentElement).getPropertyValue('--leaf') || '#c9f3df';
+  ctx.beginPath(); ctx.moveTo(-6,-TILE*0.42); ctx.quadraticCurveTo(-12,-TILE*0.62,-2,-TILE*0.8); ctx.quadraticCurveTo(6,-TILE*0.6,8,-TILE*0.42); ctx.fill();
+  ctx.fillStyle = '#362244'; ctx.beginPath(); ctx.arc(-4,-2,1.6,0,Math.PI*2); ctx.fill(); ctx.beginPath(); ctx.arc(4,-2,1.6,0,Math.PI*2); ctx.fill();
+  ctx.restore();
+}
+function drawBunny(b){
+  const cx = b.x + TILE/2, cy = b.y + TILE/2;
+  ctx.save(); ctx.translate(cx,cy);
+  ctx.fillStyle = b.color===0 ? (getComputedStyle(document.documentElement).getPropertyValue('--bunnyA')||'#ffe6f6') : (getComputedStyle(document.documentElement).getPropertyValue('--bunnyB')||'#efe6ff');
+  ctx.beginPath(); ctx.ellipse(0,6,TILE*0.28,TILE*0.32,0,0,Math.PI*2); ctx.fill();
+  ctx.beginPath(); ctx.arc(0,-6,TILE*0.18,0,Math.PI*2); ctx.fill();
+  ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.ellipse(-6,-14,4,12,0,0,Math.PI*2); ctx.fill();
+  ctx.beginPath(); ctx.ellipse(6,-14,4,12,0,0,Math.PI*2); ctx.fill();
+  ctx.fillStyle = '#362244'; ctx.beginPath(); ctx.arc(-3,-7,1.6,0,Math.PI*2); ctx.fill(); ctx.beginPath(); ctx.arc(3,-7,1.6,0,Math.PI*2); ctx.fill();
+  ctx.restore();
+}
+function shade(hex, amt){
+  const c = hex.replace('#',''); const n = parseInt(c,16);
+  let r = (n>>16)+amt, g = ((n>>8)&0xFF)+amt, b = (n&0xFF)+amt;
+  r = Math.max(0,Math.min(255,r)); g = Math.max(0,Math.min(255,g)); b = Math.max(0,Math.min(255,b));
+  return '#' + ((1<<24) + (r<<16) + (g<<8) + b).toString(16).slice(1);
+}
+
+// confetti
+let confetti = [];
+function spawnConfetti(){ confetti=[]; for(let i=0;i<60;i++){ confetti.push({ x:W/2 + (Math.random()*240-120), y:H/2 + (Math.random()*80-40), vx:(Math.random()*6-3), vy:(Math.random()*-6-2), color:['#ffd6f0','#e8d9ff','#fff1c6'][Math.floor(Math.random()*3)], life:50 + Math.random()*60 }); } }
+function updateConfetti(){ confetti.forEach(p=>{ p.x += p.vx; p.y += p.vy; p.vy += 0.14; p.life--; }); confetti = confetti.filter(p=>p.life>0); }
+function drawConfetti(){ confetti.forEach(p=>{ ctx.fillStyle = p.color; ctx.fillRect(p.x,p.y,5,7); }); }
+
+// ===== Draw loop =====
+function draw(){
+  // background gradient
+  const g = ctx.createLinearGradient(0,0,0,H); g.addColorStop(0, getComputedStyle(document.documentElement).getPropertyValue('--bgTop')||'#fbf0ff'); g.addColorStop(1, getComputedStyle(document.documentElement).getPropertyValue('--bgBottom')||'#f6f0fb');
+  ctx.fillStyle = g; ctx.fillRect(0,0,W,H);
+
+  // subtle grass dots
+  ctx.globalAlpha = 0.06; ctx.fillStyle = getComputedStyle(document.documentElement).getPropertyValue('--grass')||'#f7eefe';
+  for(let i=0;i<140;i++){ ctx.beginPath(); ctx.arc((i*73)%W, (i*47)%H, 2, 0, Math.PI*2); ctx.fill(); }
+  ctx.globalAlpha = 1;
+
+  // tiles
+  for(let r=0;r<ROWS;r++){
+    for(let c=0;c<COLS;c++){
+      const cell = map[r][c], x = c*TILE, y = r*TILE;
+      if(cell === 1){
+        ctx.fillStyle = getComputedStyle(document.documentElement).getPropertyValue('--wall')||'#efe0f6';
+        roundRect(ctx, x+2, y+2, TILE-4, TILE-4, 8); ctx.fill();
+        ctx.strokeStyle = getComputedStyle(document.documentElement).getPropertyValue('--wallEdge')||'#e0c8f0';
+        ctx.strokeRect(x+2,y+2,TILE-4,TILE-4);
+      } else if(cell === 2){
+        ctx.fillStyle = getComputedStyle(document.documentElement).getPropertyValue('--pellet')||'#ffdff4';
+        ctx.beginPath(); ctx.arc(x+TILE/2, y+TILE/2, 4, 0, Math.PI*2); ctx.fill();
+      } else if(cell === 3){
+        ctx.fillStyle = getComputedStyle(document.documentElement).getPropertyValue('--power')||'#fff0d9';
+        ctx.beginPath(); ctx.arc(x+TILE/2, y+TILE/2, 8, 0, Math.PI*2); ctx.fill();
+        ctx.fillStyle = '#6b3d00'; ctx.fillText('🌼', x+TILE/2-6, y+TILE/2+6);
+      } else if(cell === 4){
+        // decorative flower
+        ctx.save(); ctx.translate(x+TILE/2,y+TILE/2);
+        const fcols = [getComputedStyle(document.documentElement).getPropertyValue('--flower1')||'#ffd6f0', getComputedStyle(document.documentElement).getPropertyValue('--flower2')||'#e8d9ff', getComputedStyle(document.documentElement).getPropertyValue('--flower3')||'#fff1c6'];
+        for(let i=0;i<5;i++){ ctx.rotate((Math.PI*2)/5); ctx.beginPath(); ctx.ellipse(6,0,6,10,0,0,Math.PI*2); ctx.fillStyle = fcols[(r+c+i)%3]; ctx.fill(); }
+        ctx.restore();
+      }
+    }
+  }
+
+  // draw bunnies and player & confetti
+  bunnies.forEach(b=> drawBunny(b));
+  drawCarrot(player.x, player.y, player.bounce);
+  drawConfetti();
+}
+
+// ===== Main loop =====
+let last = performance.now();
+function loop(t){
+  const dt = (t - last)/1000; last = t;
+  if(!paused){
+    // held keys fallback
+    if(keys['arrowup']||keys['w']) player.nextDir='up';
+    else if(keys['arrowdown']||keys['s']) player.nextDir='down';
+    else if(keys['arrowleft']||keys['a']) player.nextDir='left';
+    else if(keys['arrowright']||keys['d']) player.nextDir='right';
+
+    moveEntity(player, dt);
+    if(player.moving) player.bounce = Math.min(8, player.bounce + 1.0); else player.bounce = Math.max(0, player.bounce - 1.6);
+    moveBunnies(dt);
+    collectPellets();
+    checkBunnyCollisions();
+    if(powerTimer > 0) powerTimer = Math.max(0, powerTimer - dt);
+    if(answeredCorrect.every(Boolean) && answeredCorrect.length === QUESTIONS_PER_LEVEL){
+      // guard: don't auto-advance; handled on success prompt
+    }
+  }
+  updateConfetti();
+  draw();
+  requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+
+// ===== Level advancement & helpers =====
+function advanceLevel(){
+  level++;
+  // regenerate map + questions
+  startLevel(level);
+  updateUI();
+  // keep points and powerFlowers but cap powerFlowers
+  powerFlowers = Math.min(MAX_POWER, powerFlowers);
+  updateUI();
+}
+
+function startLevel(lvl){
+  level = lvl;
+  map = genMap(lvl);
+  player.x = Math.floor(COLS/2)*TILE; player.y = Math.floor(ROWS/2)*TILE;
+  player.dir = null; player.nextDir = null; player.bounce = 0; player.moving = false;
+  // spawn bunnies scaled by level
+  const bunnyCount = Math.min(6, baseBunnyCount + Math.floor((lvl-1)/2));
+  const speedInc = Math.max(0, (lvl-1)*0.06);
+  spawnBunnies(bunnyCount, speedInc);
+  // prepare questions
+  currentQuestions = prepareQuestionsForLevel(lvl);
+  answeredCorrect = new Array(currentQuestions.length).fill(false);
+  updateUI();
+  showToast(`Nivel ${lvl} — Tema: ${getThemeName(lvl)} — Responde ${QUESTIONS_PER_LEVEL} preguntas para seguir.`);
+}
+
+function prepareQuestionsForLevel(lvl){
+  return prepareUniqueQuestions(lvl, QUESTIONS_PER_LEVEL);
+}
+function prepareUniqueQuestions(lvl, count){
+  const list = [];
+  const theme = getThemeName(lvl);
+  const difficulty = Math.floor((lvl-1)/2);
+  let attempts = 0;
+  while(list.length < count && attempts < 200){
+    const q = generateQuestionForTheme(theme, difficulty);
+    if(!list.some(x=>x.q === q.q)) list.push(q);
+    attempts++;
+  }
+  return list;
+}
+
+// show questions panel (quick view)
+btnShowQuestions.onclick = ()=> {
+  let html = `<div style="font-weight:800">Preguntas del nivel (marca ✓ las respondidas)</div><div style="margin-top:8px">`;
+  currentQuestions.forEach((q,i)=> {
+    html += `<div style="margin-top:8px; padding:8px; border-radius:8px; background:#fff">${answeredCorrect[i] ? '✅ ' : '🔲 '} ${q.q}</div>`;
+  });
+  html += `<div style="text-align:right;margin-top:12px"><button id="closeQ" class="btnSmall">Cerrar</button></div></div>`;
+  dialogCard.innerHTML = html; dialog.style.visibility='visible'; dialog.style.opacity='1';
+  document.getElementById('closeQ').onclick = ()=> { dialog.style.visibility='hidden'; dialog.style.opacity='0'; };
+};
+
+// ===== Game Over & Reset =====
+function gameOver(){
+  paused = true;
+  dialogCard.innerHTML = `<div style="font-weight:800">Game Over</div><div style="margin-top:8px">Puntos: ${points}</div><div style="margin-top:12px"><button id="restartNow" class="btnSmall">Reiniciar</button></div>`;
+  dialog.style.visibility='visible'; dialog.style.opacity='1';
+  document.getElementById('restartNow').onclick = ()=> { reset(); dialog.style.visibility='hidden'; dialog.style.opacity='0'; paused=false; };
+}
+
+function reset(){
+  points = 0; lives = 3; powerFlowers = 0; level = 1;
+  startLevel(1); updateUI();
+}
+
+// init UI and start
+updateUI();
+startLevel(1);
+
+// helper: ensure initial spawnBunnies closure is defined (was already)
+function spawnBunnies(count,speedInc){ bunnies = []; const corners = [[2,2],[2,COLS-3],[ROWS-3,2],[ROWS-3,COLS-3]]; for(let i=0;i<count;i++){ const pos = corners[i%corners.length]; bunnies.push({ x: pos[1]*TILE, y: pos[0]*TILE, dir:null, nextDir:null, speed: 1.9 + (i*0.12) + speedInc, color:i%2, chaseTimer:0 }); } }
+
+// Safety: updateUI call
+updateUI();
+
+</script>
+</body>
+</html>
